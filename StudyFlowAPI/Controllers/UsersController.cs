@@ -75,11 +75,21 @@ namespace StudyFlowAPI.Controllers
         {
             // מונעים יצירת משתמש עם שם משתמש שכבר קיים.
             if (await userDB.UsernameExistsAsync(request.Username))
+            {
+                // V10: הודעה על הרשמה שנכשלה בגלל שם משתמש תפוס.
+                Console.WriteLine($"[Register] Failed, username already exists: {request.Username}");
+
                 return Conflict("Username already exists.");
+            }
 
             // מונעים יצירת משתמש עם אימייל שכבר קיים.
             if (await userDB.EmailExistsAsync(request.Email))
+            {
+                // V10: הודעה על הרשמה שנכשלה בגלל אימייל תפוס.
+                Console.WriteLine($"[Register] Failed, email already exists: {request.Email}");
+
                 return Conflict("Email already exists.");
+            }
 
             // יוצרים עצם User חדש מהפרטים שהתקבלו בבקשה.
             var user =

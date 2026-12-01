@@ -34,6 +34,7 @@ namespace DAL
 
             command.Parameters.AddWithValue("@Username", user.Username);
             command.Parameters.AddWithValue("@Email", user.Email);
+
             // מגבבים את הסיסמה לפני שמירתה בבסיס הנתונים.
             command.Parameters.AddWithValue("@Password", BCrypt.Net.BCrypt.HashPassword(user.Password));
             command.Parameters.AddWithValue("@RoleID", user.RoleID);
@@ -41,7 +42,13 @@ namespace DAL
 
             await command.ExecuteNonQueryAsync();
 
-            return (int)command.LastInsertedId;
+            // V10: שומרים את המזהה שנוצר למשתמש החדש.
+            int newUserId = (int)command.LastInsertedId;
+
+            // V10: הודעה על הרשמה מוצלחת.
+            Console.WriteLine($"[Register] New user added: {user.Username} (id {newUserId}, role ID {user.RoleID})");
+
+            return newUserId;
         }
 
 
@@ -117,18 +124,25 @@ namespace DAL
 
             if (!await reader.ReadAsync())
             {
+                // V10: לא נמצא משתמש פעיל עם שם המשתמש שהוקלד.
+                Console.WriteLine($"[Login] Failed, username not found or inactive: {username}");
+
                 return null;
             }
 
             User user = ReadUser(reader);
 
-
             // בודקים אם הסיסמה שהוקלדה מתאימה לגיבוב ששמור בבסיס הנתונים.
             if (!BCrypt.Net.BCrypt.Verify(password, user.Password))
             {
+                // V10: הודעה על סיסמה שגויה, בלי להדפיס את הסיסמה.
+                Console.WriteLine($"[Login] Failed, wrong password: {username}");
+
                 return null;
             }
 
+            // V10: הודעה על התחברות מוצלחת הכוללת שם משתמש ותפקיד.
+            Console.WriteLine($"[Login] Success: {user.Username} ({user.Role})");
 
             return user;
         }
@@ -163,8 +177,14 @@ namespace DAL
 
             if (!await reader.ReadAsync())
             {
+                // V10: הודעה כאשר לא נמצא משתמש עם המזהה המבוקש.
+                Console.WriteLine($"[Users] No user with id {id}");
+
                 return null;
             }
+
+            // V10: הודעה על שליפה מוצלחת לפי מזהה.
+            Console.WriteLine($"[Users] Read user by id {id}");
 
             return ReadUser(reader);
         }
@@ -201,6 +221,9 @@ namespace DAL
             {
                 users.Add(ReadUser(reader));
             }
+
+            // V10: הודעה על מספר המשתמשים שנשלפו מבסיס הנתונים.
+            Console.WriteLine($"[Users] Read {users.Count} users");
 
             return users;
         }
@@ -239,6 +262,9 @@ namespace DAL
                 result[role] = count;
             }
 
+            // V10: הודעה על סיום ספירת המשתמשים לפי תפקיד.
+            Console.WriteLine("[Users] Counted users by role");
+
             return result;
         }
 
@@ -270,6 +296,16 @@ namespace DAL
             int rows =
                 await command.ExecuteNonQueryAsync();
 
+            // V10: הודעה בהתאם לתוצאת פעולת שינוי התפקיד.
+            if (rows > 0)
+            {
+                Console.WriteLine($"[Users] Role of user {userId} changed to {role}");
+            }
+            else
+            {
+                Console.WriteLine($"[Users] Role change failed: no rows affected for user {userId}");
+            }
+
             return rows > 0;
         }
 
@@ -289,7 +325,6 @@ namespace DAL
 
             using var command = new MySqlCommand(sql, connection);
 
-
             // מגבבים את הסיסמה החדשה לפני עדכונה בבסיס הנתונים.
             command.Parameters.AddWithValue("@Password", BCrypt.Net.BCrypt.HashPassword(password));
 
@@ -297,6 +332,16 @@ namespace DAL
 
             int rows =
                 await command.ExecuteNonQueryAsync();
+
+            // V10: הודעה על תוצאת העדכון, ללא הדפסת סיסמה או גיבוב.
+            if (rows > 0)
+            {
+                Console.WriteLine($"[Users] Password of user {userId} updated");
+            }
+            else
+            {
+                Console.WriteLine($"[Users] Password update failed: no rows affected for user {userId}");
+            }
 
             return rows > 0;
         }
@@ -322,6 +367,16 @@ namespace DAL
 
             int rows =
                 await command.ExecuteNonQueryAsync();
+
+            // V10: הודעה בהתאם לתוצאת עדכון כתובת האימייל.
+            if (rows > 0)
+            {
+                Console.WriteLine($"[Users] Email of user {userId} changed to {email}");
+            }
+            else
+            {
+                Console.WriteLine($"[Users] Email update failed: no rows affected for user {userId}");
+            }
 
             return rows > 0;
         }

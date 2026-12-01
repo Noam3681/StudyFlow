@@ -1,5 +1,4 @@
-﻿
-using MySql.Data.MySqlClient;
+﻿using MySql.Data.MySqlClient;
 
 namespace DAL
 {
@@ -17,18 +16,41 @@ namespace DAL
             // קודם יוצרים את התפקידים, ורק אחר כך משתמשים ששייכים אליהם.
             await SeedRolesAsync(connectionString);
             await SeedUsersAsync(connectionString);
+
+            // V10: הודעה על סיום האתחול.
+            Console.WriteLine("[DB] Initialization finished, the server is ready for requests");
         }
 
         private static async Task CreateDatabaseAsync(string connectionString)
         {
             using var connection = new MySqlConnection(connectionString);
+
+            // V10: הודעות לפני ואחרי פתיחת החיבור לשרת.
+            Console.WriteLine("[DB] Connecting to the MySQL server...");
             await connection.OpenAsync();
+            Console.WriteLine("[DB] Connected to the server");
+
+            // V10: בדיקה אם בסיס הנתונים כבר קיים לפני יצירתו.
+            string existsSql = "SELECT COUNT(*) FROM INFORMATION_SCHEMA.SCHEMATA WHERE SCHEMA_NAME = @Name;";
+            using var existsCmd = new MySqlCommand(existsSql, connection);
+            existsCmd.Parameters.AddWithValue("@Name", DatabaseName);
+            long existing = Convert.ToInt64(await existsCmd.ExecuteScalarAsync());
 
             string sql =
                 $"CREATE DATABASE IF NOT EXISTS `{DatabaseName}`;";
 
             using var command = new MySqlCommand(sql, connection);
             await command.ExecuteNonQueryAsync();
+
+            // V10: מציגים את תוצאת בדיקת הקיום לאחר הצלחת פקודת היצירה.
+            if (existing > 0)
+            {
+                Console.WriteLine($"[DB] Database {DatabaseName} already exists");
+            }
+            else
+            {
+                Console.WriteLine($"[DB] Created new database: {DatabaseName}");
+            }
         }
 
         private static async Task CreateTablesAsync(string connectionString)
@@ -149,6 +171,9 @@ namespace DAL
                 using var command = new MySqlCommand(sql, connection);
                 await command.ExecuteNonQueryAsync();
             }
+
+            // V10: כל שמונה הטבלאות מוכנות.
+            Console.WriteLine("[DB] All eight tables are ready");
         }
 
         // V8: מוסיף את שלושת התפקידים של מערכת StudyFlow.
@@ -175,7 +200,18 @@ namespace DAL
                 "(3, 'Teacher');";
 
             using var command = new MySqlCommand(sql, connection);
-            await command.ExecuteNonQueryAsync();
+
+            // V10: שומרים את מספר התפקידים שנוספו בפועל.
+            int added = await command.ExecuteNonQueryAsync();
+
+            if (added > 0)
+            {
+                Console.WriteLine($"[DB] Added {added} roles");
+            }
+            else
+            {
+                Console.WriteLine("[DB] No new roles added");
+            }
         }
 
         // V8: מוסיף משתמש בדיקה לכל תפקיד, רק אם הוא עדיין לא קיים.
@@ -201,6 +237,9 @@ namespace DAL
             // V8: משתמש בדיקה חדש עבור תפקיד המורה.
             await AddTestUserIfMissingAsync(
                 connection, "teacher", "teacher@studyflow.com", "teacher", "Teacher");
+
+            // V10: סיום בדיקת משתמשי ההתחלה.
+            Console.WriteLine("[DB] Seed users checked");
         }
 
         // V8: מוסיף משתמש בדיקה רק אם שם המשתמש והאימייל אינם קיימים.
@@ -228,6 +267,8 @@ namespace DAL
                 // אם המשתמש כבר קיים, לא משנים את פרטיו.
                 if (count > 0)
                 {
+                    // V10: משתמש הבדיקה או האימייל שלו כבר קיימים.
+                    Console.WriteLine($"[DB] Seed user skipped (username or email exists): {username}");
                     return;
                 }
             }
@@ -252,6 +293,9 @@ namespace DAL
             command.Parameters.AddWithValue("@RoleName", roleName);
 
             await command.ExecuteNonQueryAsync();
+
+            // V10: הודעה לאחר הוספת משתמש בדיקה, ללא סיסמה או גיבוב.
+            Console.WriteLine($"[DB] Seed user added: {username} ({roleName})");
         }
     }
 }

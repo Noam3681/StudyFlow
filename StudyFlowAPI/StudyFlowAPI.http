@@ -1,4 +1,3 @@
-
 @StudyFlowAPI_HostAddress = http://localhost:5079
 
 
@@ -106,7 +105,6 @@ Content-Type: application/json
 }
 
 
-
 ### 14. V8 - Reset Admin test password
 # שינוי סיסמה לחשבון המנהל הקיים (UserID = 1)
 # הסיסמה תישמר באמצעות BCrypt, לפי המימוש של V7
@@ -115,4 +113,88 @@ Content-Type: application/json
 
 {
   "password": "Admin123!"
+}
+
+
+### 15. V10 - Register with existing username
+# בדיקת הרשמה עם שם משתמש שכבר קיים במערכת.
+# מצפים לקבל 409 Conflict והודעה בקונסולה.
+POST {{StudyFlowAPI_HostAddress}}/api/users
+Content-Type: application/json
+
+{
+  "username": "user",
+  "email": "v10test15@example.com",
+  "password": "Test123!"
+}
+
+
+### 16. V10 - Register with existing email
+# בדיקת הרשמה עם כתובת אימייל שכבר קיימת במערכת.
+# מצפים לקבל 409 Conflict והודעה בקונסולה.
+POST {{StudyFlowAPI_HostAddress}}/api/users
+Content-Type: application/json
+
+{
+  "username": "v10test16",
+  "email": "admin@studyflow.com",
+  "password": "Test123!"
+}
+
+
+### 17. V10 - Get non-existing user
+# חיפוש משתמש עם מזהה שאינו קיים במערכת.
+GET {{StudyFlowAPI_HostAddress}}/api/users/999999
+Accept: application/json
+
+
+### 18. V10 - Successful registration
+# יצירת משתמש בדיקה חדש לצורך בדיקת הרשמה מוצלחת.
+POST {{StudyFlowAPI_HostAddress}}/api/users
+Content-Type: application/json
+
+{
+  "username": "testv10",
+  "email": "testv10@studyflow.com",
+  "password": "Test123!"
+}
+
+
+### 19. V10 - Update test user role
+# שינוי התפקיד של משתמש הבדיקה בלבד.
+PUT {{StudyFlowAPI_HostAddress}}/api/users/16/role
+Content-Type: application/json
+
+{
+  "role": "Admin"
+}
+
+
+### 20. V10 - Update test user password
+# שינוי הסיסמה של משתמש הבדיקה בלבד.
+PUT {{StudyFlowAPI_HostAddress}}/api/users/16/password
+Content-Type: application/json
+
+{
+  "password": "V10NewTest123!"
+}
+
+
+### 21. V10 - Update test user email
+# שינוי כתובת האימייל של משתמש הבדיקה בלבד.
+PUT {{StudyFlowAPI_HostAddress}}/api/users/16/email
+Content-Type: application/json
+
+{
+  "email": "testv10updated@studyflow.com"
+}
+
+
+### 22. V10 - Restore test user role
+# החזרת משתמש הבדיקה לתפקיד Student.
+PUT {{StudyFlowAPI_HostAddress}}/api/users/16/role
+Content-Type: application/json
+
+{
+  "role": "Student"
 }

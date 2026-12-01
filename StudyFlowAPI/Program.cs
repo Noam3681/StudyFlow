@@ -25,8 +25,21 @@ builder.Services.AddSingleton(
 
 var app = builder.Build();
 
-// יצירת בסיס הנתונים והטבלאות במקרה שהם עדיין לא קיימים.
-await DatabaseInitializer.InitializeAsync(connectionString);
+// V10: טיפול בשגיאות בזמן אתחול בסיס הנתונים.
+try
+{
+    // יצירת בסיס הנתונים והטבלאות במקרה שהם עדיין לא קיימים.
+    await DatabaseInitializer.InitializeAsync(connectionString);
+}
+catch (Exception ex)
+{
+    // V10: הדפסת הודעת שגיאה ברורה במקרה שאתחול בסיס הנתונים נכשל.
+    Console.WriteLine($"[DB] Database connection failed: {ex.Message}");
+
+    // V10: זריקת השגיאה מחדש כדי למנוע הפעלת השרת
+    // כאשר בסיס הנתונים אינו מוכן לעבודה.
+    throw;
+}
 
 // בזמן פיתוח מאפשרים את OpenAPI.
 if (app.Environment.IsDevelopment())
