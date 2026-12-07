@@ -5,10 +5,9 @@
    prerender: false מונע מצב שבו המשתמש מקליד לפני שהחיבור לשרת מוכן. *@
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
 
-@* מאפשר להשתמש במחלקה MailAddress כדי לבדוק אם אימייל תקין *@
-@using System.Net.Mail
-
-@* מאפשר להשתמש במחלקת User שנמצאת בפרויקט Model *@
+@* V11 - מאפשר להשתמש במחלקת UserValidator שנמצאת בפרויקט Model.
+   בדיקת האימייל מתבצעת כעת במחלקה המשותפת,
+   ולכן אין צורך ב-System.Net.Mail בדף הזה. *@
 @using Model
 
 @* HttpClient משמש לשליחת בקשות HTTP מה-View אל ה-API.
@@ -163,15 +162,37 @@
         }
 
 
-        // בודקים שהאימייל בנוי בפורמט תקין.
-        if (!MailAddress.TryCreate(email.Trim(), out _))
+        // ---------- V11 - בדיקות תקינות באמצעות UserValidator ----------
+
+        // V11 - משתמשים במחלקה המשותפת שנמצאת בשכבת Model.
+        // בודקים את השדות לפי הסדר ומציגים את השגיאה הראשונה שנמצאה.
+
+        // בדיקת תקינות שם המשתמש.
+        string error = UserValidator.ValidateUsername(username);
+
+        // אם שם המשתמש תקין, ממשיכים לבדיקת האימייל.
+        if (error == "")
         {
-            errorMessage = "כתובת האימייל לא תקינה.";
+            error = UserValidator.ValidateEmail(email);
+        }
+
+        // אם האימייל תקין, ממשיכים לבדיקת הסיסמה.
+        if (error == "")
+        {
+            error = UserValidator.ValidatePassword(password);
+        }
+
+        // אם נמצאה שגיאה, מציגים אותה ועוצרים את ההרשמה.
+        // במקרה כזה לא נשלחת בקשה ל-API.
+        if (error != "")
+        {
+            errorMessage = error;
             return;
         }
 
 
-        // בודקים שהסיסמה ואימות הסיסמה זהים.
+        // V11 - בדיקת אימות הסיסמה נשארת בדף ההרשמה.
+        // אימות הסיסמה הוא שדה שקיים רק בטופס ולא במחלקת User.
         if (password != confirmPassword)
         {
             errorMessage = "הסיסמה ואימות הסיסמה לא זהים.";

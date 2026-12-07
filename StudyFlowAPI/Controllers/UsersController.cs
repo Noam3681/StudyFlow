@@ -73,6 +73,27 @@ namespace StudyFlowAPI.Controllers
         [HttpPost]
         public async Task<ActionResult> AddUser(CreateUserRequest request)
         {
+            // V11: יצירת עצם User לפני בדיקות התקינות,
+            // כדי שנוכל להעביר אותו למחלקת UserValidator.
+            var user =
+                new User(request.Username, request.Email, request.Password);
+
+
+            // V11: בדיקת תקינות הנתונים גם בצד השרת.
+            // דף ההרשמה כבר בודק את הנתונים,
+            // אבל אפשר לשלוח בקשה ישירות ל-API ולעקוף את הדף.
+            List<string> errors = UserValidator.Validate(user);
+
+            // V11: אם נמצאו שגיאות, מחזירים קוד 400
+            // יחד עם רשימת כל השגיאות, בלי לשמור את המשתמש.
+            if (errors.Count > 0)
+            {
+                Console.WriteLine($"[Register] Failed, invalid data: {user.Username}");
+
+                return BadRequest(errors);
+            }
+
+
             // מונעים יצירת משתמש עם שם משתמש שכבר קיים.
             if (await userDB.UsernameExistsAsync(request.Username))
             {
@@ -90,10 +111,6 @@ namespace StudyFlowAPI.Controllers
 
                 return Conflict("Email already exists.");
             }
-
-            // יוצרים עצם User חדש מהפרטים שהתקבלו בבקשה.
-            var user =
-                new User(request.Username, request.Email, request.Password);
 
             // שומרים את המשתמש בבסיס הנתונים ומקבלים את ה-ID החדש.
             int id = await userDB.AddUserAsync(user);

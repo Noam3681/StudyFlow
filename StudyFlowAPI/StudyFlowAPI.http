@@ -198,3 +198,43 @@ Content-Type: application/json
 {
   "role": "Student"
 }
+
+
+
+### 23. V11 - Registration with invalid data
+# V11: בדיקת תקינות בצד השרת.
+# שולחים שם משתמש קצר, אימייל לא תקין וסיסמה קצרה.
+# מצפים לקבל 400 Bad Request עם שלוש שגיאות.
+POST {{StudyFlowAPI_HostAddress}}/api/users
+Content-Type: application/json
+
+{
+  "username": "ab",
+  "email": "a@b",
+  "password": "1"
+}
+
+
+### 24. V11 - Successful registration
+# V11: בדיקה שהרשמה עם נתונים תקינים עדיין עובדת.
+# מצפים לקבל 201 Created.
+POST {{StudyFlowAPI_HostAddress}}/api/users
+Content-Type: application/json
+
+{
+  "username": "testv11api",
+  "email": "testv11api@studyflow.com",
+  "password": "Test12345!"
+}
+
+
+### 25. V11 - Login with existing user
+# V11: בדיקה שמנגנון ההתחברות הקודם עדיין עובד.
+# מצפים לקבל 200 OK.
+POST {{StudyFlowAPI_HostAddress}}/api/users/login
+Content-Type: application/json
+
+{
+  "username": "user",
+  "password": "user"
+}
