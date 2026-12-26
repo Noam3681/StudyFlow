@@ -1,12 +1,14 @@
-﻿
-@page "/admin-users"
+﻿@page "/admin-users"
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using Model
+@using System.Net.Http.Json
 @inject View.Services.UserSession Session
 @inject NavigationManager Navigation
+@inject HttpClient Http
 
 @* V9: דף ניהול המשתמשים של מנהל המערכת. *@
-@* הדף מבוסס על תכנון הטבלאות Users ו-Roles. *@
-@* בשלב זה מוצגים נתוני דוגמה בלבד, ללא גישה לבסיס הנתונים. *@
+@* V12: הצגת משתמשים אמיתיים מבסיס הנתונים באמצעות ה-API. *@
+@* V12: חיפוש, חלוקה לעמודים, שינוי תפקיד ושינוי מצב חשבון. *@
 @* מנגנון ההרשאות של V8 נשמר גם בדף זה. *@
 
 @if (Session.IsLoggedIn && Session.RoleName == "Admin")
@@ -40,8 +42,7 @@
         </div>
     </section>
 
-    @* V9: כרטיסיות מידע המציגות נתוני משתמשים לדוגמה. *@
-    @* שימוש ברכיב InfoCard המשותף לכל חלקי המערכת. *@
+    @* V12: כרטיסיות מידע המציגות נתונים אמיתיים. *@
     <section class="pb-5">
         <div class="container">
 
@@ -54,19 +55,19 @@
                 <div class="col-md-6 col-lg-4">
                     <InfoCard
                         Title="תלמידים"
-                        Description="3 משתמשים בעלי תפקיד תלמיד במערכת לדוגמה." />
+                        Description="@($"{CountByRole("Student")} משתמשים בעלי תפקיד תלמיד במערכת.")" />
                 </div>
 
                 <div class="col-md-6 col-lg-4">
                     <InfoCard
                         Title="מורים"
-                        Description="2 משתמשים בעלי תפקיד מורה במערכת לדוגמה." />
+                        Description="@($"{CountByRole("Teacher")} משתמשים בעלי תפקיד מורה במערכת.")" />
                 </div>
 
                 <div class="col-md-6 col-lg-4">
                     <InfoCard
                         Title="מנהלים"
-                        Description="משתמש אחד בעל תפקיד מנהל במערכת לדוגמה." />
+                        Description="@($"{CountByRole("Admin")} משתמשים בעלי תפקיד מנהל במערכת.")" />
                 </div>
 
             </div>
@@ -74,9 +75,7 @@
         </div>
     </section>
 
-    @* V9: טבלת משתמשים לדוגמה. *@
-    @* העמודות מבוססות על השדות UserID, Username, Email ו-IsActive. *@
-    @* התפקיד של כל משתמש מתקבל בתכנון מטבלת Roles באמצעות RoleID. *@
+    @* V12: טבלת המשתמשים האמיתיים במערכת. *@
     <section class="pb-5">
         <div class="container">
 
@@ -86,105 +85,194 @@
 
             <div class="bg-white border rounded-4 shadow-sm p-4">
 
-                @* גלילה אופקית מאפשרת צפייה בטבלה גם במסכים קטנים. *@
-                <div class="table-responsive">
+                @* V12: הצגת הודעה במקרה של שגיאה. *@
+                @if (errorMessage != "")
+                {
+                    <div class="alert alert-danger">
+                        @errorMessage
+                    </div>
+                }
 
-                    <table class="table table-bordered align-middle mb-0">
+                @* V12: הצגת הודעה לאחר פעולה מוצלחת. *@
+                @if (successMessage != "")
+                {
+                    <div class="alert alert-success">
+                        @successMessage
+                    </div>
+                }
 
-                        <thead class="table-light">
-                            <tr>
-                                <th scope="col">מספר משתמש</th>
-                                <th scope="col">שם משתמש</th>
-                                <th scope="col">דוא"ל</th>
-                                <th scope="col">תפקיד</th>
-                                <th scope="col">מצב חשבון</th>
-                            </tr>
-                        </thead>
+                @* V12: חיפוש לפי שם משתמש או כתובת אימייל. *@
+                <input class="form-control mb-3"
+                       type="text"
+                       placeholder="חיפוש לפי שם משתמש או אימייל"
+                       @bind="searchText"
+                       @bind:event="oninput"
+                       @bind:after="OnSearchChanged" />
 
-                        <tbody>
-                            <tr>
-                                <td>1</td>
-                                <td>student1</td>
-                                <td>student1@example.com</td>
-                                <td>תלמיד</td>
-                                <td>
-                                    <span class="badge bg-success">
-                                        פעיל
-                                    </span>
-                                </td>
-                            </tr>
+                @if (isLoading)
+                {
+                    <p class="text-secondary">
+                        טוען משתמשים...
+                    </p>
+                }
+                else
+                {
+                    List<User> filteredUsers = GetFilteredUsers();
+                    List<User> pageUsers = GetPageUsers(filteredUsers);
+                    int totalPages = GetTotalPages(filteredUsers);
 
-                            <tr>
-                                <td>2</td>
-                                <td>student2</td>
-                                <td>student2@example.com</td>
-                                <td>תלמיד</td>
-                                <td>
-                                    <span class="badge bg-success">
-                                        פעיל
-                                    </span>
-                                </td>
-                            </tr>
+                    <p class="text-secondary">
+                        נמצאו @filteredUsers.Count משתמשים
+                    </p>
 
-                            <tr>
-                                <td>3</td>
-                                <td>student3</td>
-                                <td>student3@example.com</td>
-                                <td>תלמיד</td>
-                                <td>
-                                    <span class="badge bg-secondary">
-                                        לא פעיל
-                                    </span>
-                                </td>
-                            </tr>
+                    @* גלילה אופקית מאפשרת צפייה בטבלה במסכים קטנים. *@
+                    <div class="table-responsive">
 
-                            <tr>
-                                <td>4</td>
-                                <td>teacher1</td>
-                                <td>teacher1@example.com</td>
-                                <td>מורה</td>
-                                <td>
-                                    <span class="badge bg-success">
-                                        פעיל
-                                    </span>
-                                </td>
-                            </tr>
+                        <table class="table table-bordered align-middle mb-0">
 
-                            <tr>
-                                <td>5</td>
-                                <td>teacher2</td>
-                                <td>teacher2@example.com</td>
-                                <td>מורה</td>
-                                <td>
-                                    <span class="badge bg-success">
-                                        פעיל
-                                    </span>
-                                </td>
-                            </tr>
+                            <thead class="table-light">
+                                <tr>
+                                    <th scope="col">מספר משתמש</th>
+                                    <th scope="col">שם משתמש</th>
+                                    <th scope="col">דוא"ל</th>
+                                    <th scope="col">תפקיד</th>
+                                    <th scope="col">מצב חשבון</th>
+                                    <th scope="col">פעולות</th>
+                                </tr>
+                            </thead>
 
-                            <tr>
-                                <td>6</td>
-                                <td>admin1</td>
-                                <td>admin1@example.com</td>
-                                <td>מנהל</td>
-                                <td>
-                                    <span class="badge bg-success">
-                                        פעיל
-                                    </span>
-                                </td>
-                            </tr>
-                        </tbody>
+                            <tbody>
 
-                    </table>
+                                @* V12: הצגת המשתמשים באמצעות לולאה. *@
+                                @foreach (User user in pageUsers)
+                                {
+                                    <tr>
+                                        <td>@user.Id</td>
+                                        <td>@user.Username</td>
+                                        <td>@user.Email</td>
 
-                </div>
+                                        @* V12: הצגת התפקיד בצבע מתאים. *@
+                                        <td>
+                                            <span class="badge @GetRoleBadgeClass(user.Role)">
+                                                @GetRoleText(user.Role)
+                                            </span>
+                                        </td>
+
+                                        @* V12: הצגת מצב החשבון. *@
+                                        <td>
+                                            @if (user.IsActive)
+                                            {
+                                                <span class="badge bg-success">
+                                                    פעיל
+                                                </span>
+                                            }
+                                            else
+                                            {
+                                                <span class="badge bg-secondary">
+                                                    לא פעיל
+                                                </span>
+                                            }
+                                        </td>
+
+                                        <td>
+
+                                            @* V12: המנהל אינו יכול לשנות את עצמו. *@
+                                            @if (user.Id == Session.UserId)
+                                            {
+                                                <span class="text-secondary">
+                                                    זה אתה
+                                                </span>
+                                            }
+                                            else
+                                            {
+                                                <div class="d-flex flex-wrap gap-2">
+
+                                                    @* V12: שינוי תפקיד המשתמש. *@
+                                                    <button class="btn btn-sm btn-outline-primary"
+                                                            disabled="@isUpdating"
+                                                            @onclick="() => ChangeRoleAsync(user)">
+
+                                                        הפוך ל@(GetRoleText(GetNextRole(user.Role)))
+
+                                                    </button>
+
+                                                    @* V12: שינוי מצב החשבון. *@
+                                                    @if (user.IsActive)
+                                                    {
+                                                        <button class="btn btn-sm btn-outline-danger"
+                                                                disabled="@isUpdating"
+                                                                @onclick="() => ChangeActiveAsync(user)">
+
+                                                            הפוך ללא פעיל
+
+                                                        </button>
+                                                    }
+                                                    else
+                                                    {
+                                                        <button class="btn btn-sm btn-outline-success"
+                                                                disabled="@isUpdating"
+                                                                @onclick="() => ChangeActiveAsync(user)">
+
+                                                            הפוך לפעיל
+
+                                                        </button>
+                                                    }
+
+                                                </div>
+                                            }
+
+                                        </td>
+                                    </tr>
+                                }
+
+                                @* V12: הודעה כאשר אין תוצאות לחיפוש. *@
+                                @if (pageUsers.Count == 0)
+                                {
+                                    <tr>
+                                        <td colspan="6" class="text-center text-secondary">
+                                            לא נמצאו משתמשים.
+                                        </td>
+                                    </tr>
+                                }
+
+                            </tbody>
+
+                        </table>
+
+                    </div>
+
+                    @* V12: מעבר בין עמודים, עשרה משתמשים בכל עמוד. *@
+                    <div class="d-flex justify-content-between align-items-center mt-4">
+
+                        <button class="btn btn-outline-primary"
+                                disabled="@(currentPage <= 1)"
+                                @onclick="PreviousPage">
+
+                            הקודם
+
+                        </button>
+
+                        <span>
+                            עמוד @currentPage מתוך @totalPages
+                        </span>
+
+                        <button class="btn btn-outline-primary"
+                                disabled="@(currentPage >= totalPages)"
+                                @onclick="NextPage">
+
+                            הבא
+
+                        </button>
+
+                    </div>
+                }
 
             </div>
 
         </div>
     </section>
 
-    @* V9: אזור מידע על אפשרויות ניהול עתידיות. *@
+    @* V12: עדכון אזור המידע בהתאם לפעולות הקיימות במערכת. *@
     <section class="pb-5">
         <div class="container">
 
@@ -195,8 +283,10 @@
                 </h2>
 
                 <p class="text-secondary mb-0">
-                    בהמשך ניתן יהיה לנהל משתמשים,
-                    לעדכן את פרטיהם ולשנות את מצב החשבון שלהם.
+                    מנהל המערכת יכול לחפש משתמשים,
+                    לשנות את תפקידם ולהפעיל או להשבית
+                    את החשבונות שלהם.
+                    משתמש שאינו פעיל לא יוכל להתחבר למערכת מחדש.
                 </p>
 
             </div>
@@ -206,8 +296,33 @@
 }
 
 @code {
+
+    // V12: רשימה המכילה את כל המשתמשים שהתקבלו מה-API.
+    private List<User> users = new List<User>();
+
+    // V12: הטקסט שהמנהל מקליד בתיבת החיפוש.
+    private string searchText = "";
+
+    // V12: מספר המשתמשים שיוצגו בכל עמוד.
+    private const int PageSize = 10;
+
+    // V12: מספר העמוד הנוכחי.
+    private int currentPage = 1;
+
+    // V12: משתנים להצגת הודעות למנהל.
+    private string errorMessage = "";
+    private string successMessage = "";
+
+    // V12: מציין אם המשתמשים עדיין נטענים.
+    private bool isLoading = true;
+
+    // V12: מונע ביצוע מספר עדכונים במקביל.
+    private bool isUpdating = false;
+
+
     // V8: בדיקת התחברות והרשאות לפני הצגת הדף.
-    protected override void OnInitialized()
+    // V12: לאחר בדיקת ההרשאות טוענים את המשתמשים מה-API.
+    protected override async Task OnInitializedAsync()
     {
         // משתמש שלא התחבר מועבר לדף ההתחברות.
         if (!Session.IsLoggedIn)
@@ -220,6 +335,316 @@
         if (Session.RoleName != "Admin")
         {
             Navigation.NavigateTo("/access-denied");
+            return;
+        }
+
+        // V12: טעינת המשתמשים לאחר בדיקת ההרשאות.
+        await LoadUsersAsync();
+    }
+
+
+    // V12: טעינת כל המשתמשים באמצעות בקשת GET ל-API.
+    private async Task LoadUsersAsync()
+    {
+        isLoading = true;
+        errorMessage = "";
+
+        try
+        {
+            var result =
+                await Http.GetFromJsonAsync<List<User>>("api/users");
+
+            if (result != null)
+            {
+                users = result;
+            }
+        }
+        catch (Exception)
+        {
+            errorMessage = "אירעה שגיאה בטעינת המשתמשים.";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+
+    // V12: ספירת המשתמשים לפי תפקיד עבור כרטיסיות המידע.
+    private int CountByRole(string roleName)
+    {
+        int count = 0;
+
+        foreach (User user in users)
+        {
+            if (user.Role == roleName)
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+
+    // V12: סינון המשתמשים לפי שם משתמש או אימייל.
+    // החיפוש מתבצע בזיכרון ללא פנייה נוספת לשרת.
+    private List<User> GetFilteredUsers()
+    {
+        string text = searchText.Trim();
+
+        if (text == string.Empty)
+        {
+            return users;
+        }
+
+        List<User> result = new List<User>();
+
+        foreach (User user in users)
+        {
+            bool inUsername =
+                user.Username.Contains(
+                    text,
+                    StringComparison.OrdinalIgnoreCase);
+
+            bool inEmail =
+                user.Email.Contains(
+                    text,
+                    StringComparison.OrdinalIgnoreCase);
+
+            if (inUsername || inEmail)
+            {
+                result.Add(user);
+            }
+        }
+
+        return result;
+    }
+
+
+    // V12: לאחר כל שינוי בחיפוש חוזרים לעמוד הראשון.
+    private void OnSearchChanged()
+    {
+        currentPage = 1;
+    }
+
+
+    // V12: מחזיר את המשתמשים השייכים לעמוד הנוכחי.
+    private List<User> GetPageUsers(List<User> list)
+    {
+        List<User> result = new List<User>();
+
+        int start = (currentPage - 1) * PageSize;
+        int end = start + PageSize;
+
+        // מונעים חריגה מגבולות הרשימה.
+        if (end > list.Count)
+        {
+            end = list.Count;
+        }
+
+        for (int i = start; i < end; i++)
+        {
+            result.Add(list[i]);
+        }
+
+        return result;
+    }
+
+
+    // V12: חישוב מספר העמודים לפי מספר המשתמשים.
+    private int GetTotalPages(List<User> list)
+    {
+        int totalPages = list.Count / PageSize;
+
+        // אם קיימת שארית, נדרש עמוד נוסף.
+        if (list.Count % PageSize != 0)
+        {
+            totalPages++;
+        }
+
+        // מציגים לפחות עמוד אחד גם כאשר אין משתמשים.
+        if (totalPages == 0)
+        {
+            totalPages = 1;
+        }
+
+        return totalPages;
+    }
+
+
+    // V12: מעבר לעמוד הקודם.
+    private void PreviousPage()
+    {
+        if (currentPage > 1)
+        {
+            currentPage--;
+        }
+    }
+
+
+    // V12: מעבר לעמוד הבא.
+    private void NextPage()
+    {
+        int totalPages = GetTotalPages(GetFilteredUsers());
+
+        if (currentPage < totalPages)
+        {
+            currentPage++;
+        }
+    }
+
+
+    // V12: קביעת התפקיד הבא בהתאם למדריך המורה.
+    private string GetNextRole(string roleName)
+    {
+        if (roleName == "Student")
+        {
+            return "Teacher";
+        }
+
+        if (roleName == "Teacher")
+        {
+            return "Admin";
+        }
+
+        return "Teacher";
+    }
+
+
+    // V12: המרת שם התפקיד מאנגלית לעברית.
+    private string GetRoleText(string roleName)
+    {
+        if (roleName == "Admin")
+        {
+            return "מנהל";
+        }
+
+        if (roleName == "Teacher")
+        {
+            return "מורה";
+        }
+
+        if (roleName == "Student")
+        {
+            return "תלמיד";
+        }
+
+        return roleName;
+    }
+
+
+    // V12: בחירת צבע מתאים לכל תפקיד.
+    private string GetRoleBadgeClass(string roleName)
+    {
+        if (roleName == "Admin")
+        {
+            return "text-bg-danger";
+        }
+
+        if (roleName == "Teacher")
+        {
+            return "text-bg-primary";
+        }
+
+        return "text-bg-warning";
+    }
+
+
+    // V12: שינוי תפקיד המשתמש באמצעות בקשת PUT ל-API.
+    private async Task ChangeRoleAsync(User user)
+    {
+        // מונעים שינוי עצמי או ביצוע עדכון נוסף במקביל.
+        if (user.Id == Session.UserId || isUpdating)
+        {
+            return;
+        }
+
+        errorMessage = "";
+        successMessage = "";
+        isUpdating = true;
+
+        string nextRole = GetNextRole(user.Role);
+
+        try
+        {
+            // V12: אצלנו התפקיד נשלח בגוף הבקשה בפורמט JSON.
+            var request = new
+            {
+                Role = nextRole
+            };
+
+            var response = await Http.PutAsJsonAsync(
+                $"api/users/{user.Id}/role",
+                request);
+
+            if (response.IsSuccessStatusCode)
+            {
+                // טוענים מחדש את המשתמשים לאחר עדכון מוצלח.
+                await LoadUsersAsync();
+
+                successMessage = "תפקיד המשתמש עודכן בהצלחה.";
+            }
+            else
+            {
+                errorMessage = "לא ניתן היה לעדכן את תפקיד המשתמש.";
+            }
+        }
+        catch (Exception)
+        {
+            errorMessage = "אירעה שגיאה בשינוי תפקיד המשתמש.";
+        }
+        finally
+        {
+            isUpdating = false;
+        }
+    }
+
+
+    // V12: הפעלה או השבתה של חשבון באמצעות בקשת PUT.
+    private async Task ChangeActiveAsync(User user)
+    {
+        // מונעים מהמנהל להשבית את החשבון של עצמו.
+        if (user.Id == Session.UserId || isUpdating)
+        {
+            return;
+        }
+
+        errorMessage = "";
+        successMessage = "";
+        isUpdating = true;
+
+        // הופכים את המצב הקיים למצב ההפוך.
+        bool newActive = !user.IsActive;
+
+        try
+        {
+            // V12: מצב החשבון נשלח באמצעות Query String.
+            string activeValue = newActive.ToString().ToLowerInvariant();
+
+            var response = await Http.PutAsync(
+                $"api/users/{user.Id}/active?isActive={activeValue}",
+                null);
+
+            if (response.IsSuccessStatusCode)
+            {
+                // טוענים מחדש את המשתמשים לאחר עדכון מוצלח.
+                await LoadUsersAsync();
+
+                successMessage = "מצב החשבון עודכן בהצלחה.";
+            }
+            else
+            {
+                errorMessage = "לא ניתן היה לעדכן את מצב החשבון.";
+            }
+        }
+        catch (Exception)
+        {
+            errorMessage = "אירעה שגיאה בשינוי מצב החשבון.";
+        }
+        finally
+        {
+            isUpdating = false;
         }
     }
 }

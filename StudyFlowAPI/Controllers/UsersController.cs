@@ -159,8 +159,10 @@ namespace StudyFlowAPI.Controllers
             int id,
             UpdateRoleRequest request)
         {
-            // מאפשרים רק את התפקידים שקיימים במערכת.
+            // V12: מאפשרים שינוי בין שלושת התפקידים הקיימים במערכת.
+            // תלמיד, מורה ומנהל.
             if (request.Role != "Student" &&
+                request.Role != "Teacher" &&
                 request.Role != "Admin")
             {
                 return BadRequest("Invalid role.");
@@ -176,6 +178,30 @@ namespace StudyFlowAPI.Controllers
                 return NotFound();
 
             // העדכון הצליח ואין צורך להחזיר תוכן.
+            return NoContent();
+        }
+
+
+        // V12: משנה את מצב המשתמש לפעיל או ללא פעיל.
+        // הערך החדש מתקבל דרך Query String.
+        // PUT api/users/{id}/active?isActive=false
+        // PUT api/users/{id}/active?isActive=true
+        [HttpPut("{id:int}/active")]
+        public async Task<IActionResult> SetActive(
+            int id,
+            [FromQuery] bool isActive)
+        {
+            // V12: פונים ל-UserDB כדי לעדכן את מצב המשתמש.
+            bool updated =
+                await userDB.SetUserActiveAsync(id, isActive);
+
+            // V12: אם לא עודכנה אף שורה, מחזירים 404.
+            if (!updated)
+            {
+                return NotFound();
+            }
+
+            // V12: העדכון הצליח, מחזירים 204 ללא תוכן.
             return NoContent();
         }
 

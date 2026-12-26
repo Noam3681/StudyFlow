@@ -238,3 +238,40 @@ Content-Type: application/json
   "username": "user",
   "password": "user"
 }
+
+
+
+### 26. V12 - Deactivate test user
+# V12: הפיכת משתמש הבדיקה ללא פעיל.
+# מצפים לקבל 204 No Content.
+PUT {{StudyFlowAPI_HostAddress}}/api/users/18/active?isActive=false
+
+
+### 27. V12 - Login with inactive user
+# V12: בדיקה שמשתמש לא פעיל אינו יכול להתחבר.
+# מצפים לקבל 401 Unauthorized.
+POST {{StudyFlowAPI_HostAddress}}/api/users/login
+Content-Type: application/json
+
+{
+  "username": "testv11api",
+  "password": "Test12345!"
+}
+
+
+### 28. V12 - Reactivate test user
+# V12: החזרת משתמש הבדיקה למצב פעיל.
+# מצפים לקבל 204 No Content.
+PUT {{StudyFlowAPI_HostAddress}}/api/users/18/active?isActive=true
+
+
+### 29. V12 - Login with reactivated user
+# V12: בדיקה שהמשתמש יכול להתחבר מחדש.
+# מצפים לקבל 200 OK.
+POST {{StudyFlowAPI_HostAddress}}/api/users/login
+Content-Type: application/json
+
+{
+  "username": "testv11api",
+  "password": "Test12345!"
+}

@@ -382,6 +382,42 @@ namespace DAL
         }
 
 
+        // V12: משנה את מצב המשתמש לפעיל או ללא פעיל.
+        // במקום למחוק משתמש, מעדכנים את העמודה IsActive.
+        // כך שומרים על כל הנתונים וההיסטוריה של המשתמש.
+        public async Task<bool> SetUserActiveAsync(
+            int userId,
+            bool isActive)
+        {
+            string sql =
+                "UPDATE Users SET IsActive = @IsActive WHERE UserID = @UserID;";
+
+            using var connection = new MySqlConnection(connectionString);
+            await connection.OpenAsync();
+
+            using var command = new MySqlCommand(sql, connection);
+
+            // V12: מעבירים את המצב החדש ואת מזהה המשתמש לשאילתה.
+            command.Parameters.AddWithValue("@IsActive", isActive);
+            command.Parameters.AddWithValue("@UserID", userId);
+
+            // V12: בודקים האם עודכנה שורה בבסיס הנתונים.
+            bool updated = await command.ExecuteNonQueryAsync() > 0;
+
+            // V12: מציגים הודעה בקונסולה בהתאם לתוצאת הפעולה.
+            if (updated)
+            {
+                Console.WriteLine($"[Users] User {userId} active = {isActive}");
+            }
+            else
+            {
+                Console.WriteLine($"[Users] Active change failed: no user with id {userId}");
+            }
+
+            return updated;
+        }
+
+
         // הופך את השורה שחזרה מ-MySQL לעצם User.
         // RoleID מגיע מ-Users ושם התפקיד מגיע מ-Roles דרך ה-JOIN.
         private static User ReadUser(DbDataReader reader)
