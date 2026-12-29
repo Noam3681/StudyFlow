@@ -418,6 +418,68 @@ namespace DAL
         }
 
 
+        // V13: שומרים את תמונת הפרופיל של משתמש לפי המזהה שלו.
+        // התמונה מגיעה כמערך בתים ונשמרת בעמודה ProfileImage מסוג MEDIUMBLOB.
+        public async Task<bool> UpdateProfileImageAsync(
+            int userId,
+            byte[] image)
+        {
+            string sql =
+                "UPDATE Users SET ProfileImage = @Image WHERE UserID = @UserID;";
+
+            using var connection = new MySqlConnection(connectionString);
+            await connection.OpenAsync();
+
+            using var command = new MySqlCommand(sql, connection);
+
+            // V13: מעבירים את התמונה ואת מזהה המשתמש כפרמטרים לשאילתה.
+            command.Parameters.AddWithValue("@Image", image);
+            command.Parameters.AddWithValue("@UserID", userId);
+
+            // V13: בודקים אם העדכון הצליח.
+            bool updated = await command.ExecuteNonQueryAsync() > 0;
+
+            if (updated)
+            {
+                Console.WriteLine($"[Users] Profile image of user {userId} saved");
+            }
+            else
+            {
+                Console.WriteLine($"[Users] Profile image update failed: no rows affected for user {userId}");
+            }
+
+            return updated;
+        }
+
+
+        // V13: שולפים את התמונה בנפרד כדי שדף ניהול המשתמשים
+        // לא יטען את התמונות של כל המשתמשים בכל פעם שמציגים את הרשימה.
+        public async Task<byte[]?> GetProfileImageAsync(int userId)
+        {
+            string sql =
+                "SELECT ProfileImage FROM Users WHERE UserID = @UserID;";
+
+            using var connection = new MySqlConnection(connectionString);
+            await connection.OpenAsync();
+
+            using var command = new MySqlCommand(sql, connection);
+            command.Parameters.AddWithValue("@UserID", userId);
+
+            // V13: השאילתה מחזירה ערך אחד בלבד, תמונת הפרופיל של המשתמש.
+            object? result = await command.ExecuteScalarAsync();
+
+            // V13: אם המשתמש לא נמצא, התוצאה היא null.
+            // אם המשתמש קיים אבל אין לו תמונה, התוצאה היא DBNull.Value.
+            if (result == null || result == DBNull.Value)
+            {
+                return null;
+            }
+
+            // V13: מחזירים את התמונה כמערך בתים.
+            return (byte[])result;
+        }
+
+
         // הופך את השורה שחזרה מ-MySQL לעצם User.
         // RoleID מגיע מ-Users ושם התפקיד מגיע מ-Roles דרך ה-JOIN.
         private static User ReadUser(DbDataReader reader)

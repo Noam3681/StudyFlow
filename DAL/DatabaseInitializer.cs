@@ -13,6 +13,9 @@ namespace DAL
             await CreateDatabaseAsync(connectionString);
             await CreateTablesAsync(connectionString);
 
+            // V13: מוסיפים את עמודת תמונת הפרופיל גם לטבלת משתמשים קיימת.
+            await AddProfileImageColumnAsync(connectionString);
+
             // קודם יוצרים את התפקידים, ורק אחר כך משתמשים ששייכים אליהם.
             await SeedRolesAsync(connectionString);
             await SeedUsersAsync(connectionString);
@@ -83,6 +86,10 @@ namespace DAL
                 "`PasswordHash` VARCHAR(255) NOT NULL, " +
                 "`RoleID` INT NOT NULL DEFAULT 2, " +
                 "`IsActive` BOOLEAN DEFAULT TRUE, " +
+
+                // V13: שומרים את התמונה עצמה. משתמש שטרם העלה תמונה מקבל NULL.
+                "`ProfileImage` MEDIUMBLOB NULL, " +
+
                 "`CreatedAt` DATETIME DEFAULT CURRENT_TIMESTAMP, " +
                 "FOREIGN KEY (`RoleID`) REFERENCES `Roles`(`RoleID`)" +
                 ");",
@@ -174,6 +181,47 @@ namespace DAL
 
             // V10: כל שמונה הטבלאות מוכנות.
             Console.WriteLine("[DB] All eight tables are ready");
+        }
+
+        // V13: הפקודה CREATE TABLE IF NOT EXISTS אינה משנה טבלה שכבר קיימת.
+        // לכן בודקים אם צריך להוסיף את העמודה למשתמשים מגרסאות קודמות.
+        private static async Task AddProfileImageColumnAsync(string connectionString)
+        {
+            // V13: בוחרים את StudyFlowDB כדי שהבדיקה והעדכון יתבצעו בבסיס הנתונים הנכון.
+            var builder = new MySqlConnectionStringBuilder(connectionString)
+            {
+                Database = DatabaseName
+            };
+
+            using var connection =
+                new MySqlConnection(builder.ConnectionString);
+
+            await connection.OpenAsync();
+
+            // V13: בודקים ברשימת העמודות של MySQL אם העמודה כבר קיימת בטבלת Users.
+            string checkSql = @"
+                SELECT COUNT(*) FROM information_schema.COLUMNS
+                WHERE TABLE_SCHEMA = DATABASE()
+                  AND TABLE_NAME = 'Users'
+                  AND COLUMN_NAME = 'ProfileImage';";
+
+            using var checkCmd = new MySqlCommand(checkSql, connection);
+            long count = Convert.ToInt64(await checkCmd.ExecuteScalarAsync());
+
+            // V13: אם העמודה קיימת, מסיימים בלי לבצע שינוי נוסף.
+            if (count > 0)
+            {
+                return;
+            }
+
+            // V13: מוסיפים רק את העמודה החסרה. כל המשתמשים הקיימים נשמרים.
+            string alterSql = "ALTER TABLE Users ADD COLUMN ProfileImage MEDIUMBLOB NULL;";
+
+            using var alterCmd = new MySqlCommand(alterSql, connection);
+            await alterCmd.ExecuteNonQueryAsync();
+
+            // V13: ההודעה מופיעה רק בהפעלה שבה נוספה העמודה לטבלה קיימת.
+            Console.WriteLine("[DB] Added column ProfileImage to Users");
         }
 
         // V8: מוסיף את שלושת התפקידים של מערכת StudyFlow.

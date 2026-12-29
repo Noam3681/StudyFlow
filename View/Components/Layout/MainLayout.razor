@@ -1,78 +1,295 @@
-﻿
-@inherits LayoutComponentBase
+﻿@inherits LayoutComponentBase
 @implements IDisposable
+@using Microsoft.AspNetCore.Components.Routing
+@using Microsoft.AspNetCore.Components.Web
 @inject UserSession Session
 @inject NavigationManager Navigation
 
 <header class="topbar sticky-top">
-    <div class="container d-flex align-items-center justify-content-between py-3">
+    <div class="container d-flex flex-wrap align-items-center justify-content-between gap-3 py-3">
+
         <Logo />
 
-        <nav class="d-flex align-items-center gap-2">
+        @* V13: תפריט הניווט הראשי של האתר. *@
+        <nav class="nav site-nav order-3 order-md-2"
+             aria-label="ניווט ראשי">
 
-            @* אם המשתמש מחובר, מציגים את שמו וכפתור התנתקות *@
+            @* V13: קישור לדף הבית זמין לכל המשתמשים. *@
+            @* NavLinkMatch.All גורם לקישור להיות פעיל רק בדף הבית עצמו. *@
+            <NavLink class="nav-link site-link"
+                     href=""
+                     Match="NavLinkMatch.All">
+
+                דף הבית
+
+            </NavLink>
+
+            @* V13: קישור ללוח הבקרה מוצג רק למשתמש מחובר. *@
             @if (Session.IsLoggedIn)
             {
-                <span class="text-secondary">
-                    שלום, @Session.Username
-                </span>
+                <NavLink class="nav-link site-link"
+                         href="@GetDashboardUrl()">
 
-                <button class="btn btn-outline-primary"
-                        @onclick="Logout">
-                    התנתקות
-                </button>
+                    לוח הבקרה
+
+                </NavLink>
+            }
+
+        </nav>
+
+
+        <div class="d-flex align-items-center gap-2 order-2 order-md-3">
+
+            @if (Session.IsLoggedIn)
+            {
+                @* V13: אזור תמונת הפרופיל ותפריט המשתמש. *@
+                <div class="user-menu position-relative"
+                     @onkeydown="HandleMenuKey">
+
+                    @* V13: לחיצה על העיגול פותחת או סוגרת את התפריט. *@
+                    <button type="button"
+                            class="avatar-button btn btn-primary rounded-circle p-0 overflow-hidden
+                                   d-flex align-items-center justify-content-center"
+                            style="width:40px; height:40px;"
+                            aria-label="תפריט המשתמש"
+                            aria-expanded="@(menuOpen ? "true" : "false")"
+                            @onclick="ToggleMenu">
+
+                        @* V13: אם קיימת תמונת פרופיל, מציגים אותה בעיגול. *@
+                        @if (!string.IsNullOrEmpty(Session.ProfileImageUrl))
+                        {
+                            <img src="@Session.ProfileImageUrl"
+                                 class="w-100 h-100"
+                                 style="object-fit:cover;"
+                                 alt="תמונת פרופיל" />
+                        }
+                        else
+                        {
+                            @* V13: אם אין תמונה, מציגים את האות הראשונה בשם המשתמש. *@
+                            <span class="fw-bold">
+                                @GetFirstLetter()
+                            </span>
+                        }
+
+                    </button>
+
+
+                    @* V13: התפריט מוצג רק כאשר המשתנה menuOpen הוא true. *@
+                    @if (menuOpen)
+                    {
+                        <div class="user-dropdown dropdown-menu show top-100 end-0 mt-2 shadow-sm">
+
+                            @* V13: הצגת שם המשתמש המחובר. *@
+                            <div class="dropdown-header text-break">
+
+                                שלום, <bdi>@Session.Username</bdi>
+
+                            </div>
+
+
+                            @* V13: מעבר לדף עריכת הפרופיל. *@
+                            <button type="button"
+                                    class="dropdown-item"
+                                    @onclick="GoToProfile">
+
+                                עריכת פרופיל
+
+                            </button>
+
+
+                            <hr class="dropdown-divider" />
+
+
+                            @* V13: יציאה מהחשבון וחזרה לדף הבית. *@
+                            <button type="button"
+                                    class="dropdown-item text-danger"
+                                    @onclick="Logout">
+
+                                יציאה
+
+                            </button>
+
+                        </div>
+                    }
+
+                </div>
             }
             else
             {
                 @* אם המשתמש אינו מחובר, מציגים כניסה והרשמה *@
-                <a class="btn btn-outline-primary" href="login">כניסה</a>
-                <a class="btn btn-primary" href="register">הרשמה</a>
+                <a class="btn btn-outline-primary" href="login">
+                    כניסה
+                </a>
+
+                <a class="btn btn-primary" href="register">
+                    הרשמה
+                </a>
             }
 
-        </nav>
+        </div>
+
     </div>
 </header>
+
 
 <main>
     @Body
 </main>
 
+
 <footer class="py-4 text-secondary small">
+
     <div class="container d-flex flex-wrap justify-content-between gap-2">
+
         <span>StudyFlow · לומדים חכם יותר</span>
+
         <span>פרויקט גמר בהנדסת תוכנה</span>
+
     </div>
+
 </footer>
 
+
 <div id="blazor-error-ui" data-nosnippet>
+
     אירעה שגיאה.
+
     <a href="." class="reload">רענון</a>
+
     <span class="dismiss">🗙</span>
+
 </div>
 
+
 @code {
-    // נרשמים לאירוע כדי לעדכן את התפריט כשהמשתמש מתחבר או מתנתק.
+    // V13: משתנה ששומר האם תפריט המשתמש פתוח או סגור.
+    // בתחילת ההפעלה התפריט סגור.
+    private bool menuOpen = false;
+
+
+    // נרשמים לאירועים בעת יצירת הרכיב.
     protected override void OnInitialized()
     {
+        // מתעדכנים בכניסה, ביציאה ובשמירת תמונה חדשה.
         Session.OnChange += HandleSessionChanged;
+
+        // V13: סוגרים את התפריט גם במעבר לדף אחר.
+        Navigation.LocationChanged += HandleLocationChanged;
     }
 
-    // מרעננים את התצוגה כאשר מצב ההתחברות משתנה.
+
+    // מרעננים את התצוגה כאשר פרטי המשתמש משתנים.
     private void HandleSessionChanged()
     {
+        // V13: סוגרים את התפריט כאשר פרטי המשתמש משתנים.
+        menuOpen = false;
+
         _ = InvokeAsync(StateHasChanged);
     }
+
+
+    // V13: פעולה שמופעלת כאשר המשתמש עובר בין דפים באתר.
+    // אם התפריט פתוח, סוגרים אותו ומעדכנים את התצוגה.
+    private void HandleLocationChanged(
+        object? sender,
+        LocationChangedEventArgs args)
+    {
+        if (menuOpen)
+        {
+            menuOpen = false;
+
+            _ = InvokeAsync(StateHasChanged);
+        }
+    }
+
+
+    // V13: מחזיר את האות הראשונה של שם המשתמש.
+    // הפעולה משמשת כאשר אין למשתמש תמונת פרופיל.
+    private string GetFirstLetter()
+    {
+        // אם שם המשתמש ריק, מציגים סימן שאלה.
+        if (string.IsNullOrEmpty(Session.Username))
+        {
+            return "?";
+        }
+
+        // לוקחים את התו הראשון והופכים אותו לאות גדולה.
+        return Session.Username.Substring(0, 1).ToUpper();
+    }
+
+
+    // V13: פתיחה וסגירה של תפריט המשתמש.
+    // כל לחיצה הופכת את המצב הנוכחי של התפריט.
+    private void ToggleMenu()
+    {
+        menuOpen = !menuOpen;
+    }
+
+
+    // V13: מאפשר לסגור את תפריט המשתמש גם באמצעות מקש Escape.
+    private void HandleMenuKey(KeyboardEventArgs args)
+    {
+        if (args.Key == "Escape")
+        {
+            menuOpen = false;
+        }
+    }
+
+
+    // V13: סגירת התפריט ומעבר לדף עריכת הפרופיל.
+    private void GoToProfile()
+    {
+        menuOpen = false;
+
+        Navigation.NavigateTo("/profile");
+    }
+
+
+    // V13: מחזיר את כתובת לוח הבקרה המתאים לתפקיד המשתמש.
+    // משתמשים באותן כתובות שקיימות בדף ההתחברות.
+    private string GetDashboardUrl()
+    {
+        // מנהל מערכת.
+        if (Session.RoleName == "Admin")
+        {
+            return "/admin-home";
+        }
+
+        // תלמיד.
+        if (Session.RoleName == "Student")
+        {
+            return "/student-home";
+        }
+
+        // מורה.
+        if (Session.RoleName == "Teacher")
+        {
+            return "/teacher-home";
+        }
+
+        // במקרה של תפקיד לא מוכר, חוזרים לדף הבית הכללי.
+        return "/";
+    }
+
 
     // מנתקים את המשתמש ומעבירים אותו לדף הבית.
     private void Logout()
     {
+        // V13: סוגרים את תפריט המשתמש לפני ההתנתקות.
+        menuOpen = false;
+
         Session.Logout();
+
         Navigation.NavigateTo("");
     }
 
-    // מסירים את ההרשמה לאירוע כשהרכיב נסגר.
+
+    // מסירים את ההרשמה לאירועים כשהרכיב נסגר.
     public void Dispose()
     {
         Session.OnChange -= HandleSessionChanged;
+
+        // V13: מסירים גם את ההרשמה לאירוע המעבר בין הדפים.
+        Navigation.LocationChanged -= HandleLocationChanged;
     }
 }

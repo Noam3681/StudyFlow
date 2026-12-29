@@ -1,5 +1,4 @@
-﻿
-@page "/login"
+﻿@page "/login"
 @using System.Net
 @using Model
 @inject HttpClient Http
@@ -122,6 +121,38 @@
 
             // שומרים את המשתמש בשירות כדי ששאר הדפים יכירו אותו.
             Session.Login(user);
+
+
+            // V13: אחרי כניסה מוצלחת מבקשים את תמונת הפרופיל של המשתמש.
+            try
+            {
+                using HttpResponseMessage imageResponse =
+                    await Http.GetAsync($"api/users/{user.Id}/image");
+
+                // V13: אם אין תמונה, השרת מחזיר 404 וממשיכים לדף הבית.
+                if (imageResponse.IsSuccessStatusCode)
+                {
+                    // V13: קוראים את התמונה כמערך בתים ומעדכנים את השירות.
+                    byte[]? image =
+                        await imageResponse.Content.ReadFromJsonAsync<byte[]>();
+
+                    Session.SetProfileImage(image);
+                }
+            }
+            // V13: אם טעינת התמונה נכשלה, המשתמש עדיין יכול להיכנס.
+            catch (HttpRequestException)
+            {
+                Console.WriteLine("[Login] Failed to load profile image.");
+            }
+            catch (OperationCanceledException)
+            {
+                Console.WriteLine("[Login] Profile image request canceled or timed out.");
+            }
+            catch (System.Text.Json.JsonException)
+            {
+                Console.WriteLine("[Login] Invalid profile image response.");
+            }
+
 
             // V8: מפנים כל משתמש לדף הבית המתאים לתפקיד שלו.
             // משתמש מסוג Admin מועבר לדף המנהל.

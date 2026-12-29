@@ -13,6 +13,9 @@ namespace StudyFlowAPI.Controllers
     {
         private readonly UserDB userDB;
 
+        // V13: גודל התמונה המרבי שהשרת מקבל הוא מגה-בייט אחד.
+        private const int MaxImageBytes = 1024 * 1024;
+
         // מקבל את UserDB דרך Dependency Injection.
         // כך ה-Controller לא יוצר בעצמו חיבור לבסיס הנתונים.
         public UsersController(UserDB userDB)
@@ -206,6 +209,57 @@ namespace StudyFlowAPI.Controllers
         }
 
 
+        // V13: מחזיר את תמונת הפרופיל של משתמש לפי המזהה שלו.
+        // GET api/users/{id}/image
+        [HttpGet("{id:int}/image")]
+        public async Task<ActionResult<byte[]>> GetProfileImage(int id)
+        {
+            // V13: פונים ל-UserDB כדי לשלוף את התמונה מבסיס הנתונים.
+            byte[]? image = await userDB.GetProfileImageAsync(id);
+
+            // V13: מחזירים 404 אם אין משתמש כזה
+            // או שהמשתמש עדיין לא העלה תמונת פרופיל.
+            if (image == null)
+            {
+                return NotFound();
+            }
+
+            // V13: מחזירים את התמונה כמערך בתים עם קוד 200.
+            return Ok(image);
+        }
+
+
+        // V13: מעדכן את תמונת הפרופיל של משתמש קיים.
+        // התמונה מתקבלת בגוף הבקשה כמערך בתים.
+        // PUT api/users/{id}/image
+        [HttpPut("{id:int}/image")]
+        public async Task<IActionResult> UpdateProfileImage(
+            int id,
+            [FromBody] byte[] image)
+        {
+            // V13: בודקים שהתמונה אינה ריקה
+            // ושגודלה אינו עולה על מגה-בייט אחד.
+            if (image == null || image.Length == 0 || image.Length > MaxImageBytes)
+            {
+                return BadRequest("Image must be between 1 byte and 1 MB.");
+            }
+
+            // V13: מעבירים את מזהה המשתמש ואת התמונה
+            // לפעולה ששומרת אותה בבסיס הנתונים.
+            bool updated =
+                await userDB.UpdateProfileImageAsync(id, image);
+
+            // V13: אם המשתמש לא נמצא, מחזירים 404.
+            if (!updated)
+            {
+                return NotFound();
+            }
+
+            // V13: התמונה נשמרה בהצלחה, מחזירים 204 ללא תוכן.
+            return NoContent();
+        }
+
+
         // משנה את הסיסמה של משתמש קיים.
         // PUT api/users/{id}/password
         [HttpPut("{id:int}/password")]
@@ -213,6 +267,18 @@ namespace StudyFlowAPI.Controllers
             int id,
             UpdatePasswordRequest request)
         {
+            // V13: בודקים את תקינות הסיסמה החדשה
+            // באמצעות מחלקת UserValidator שיצרנו ב-V11.
+            string error =
+                UserValidator.ValidatePassword(request.Password);
+
+            // V13: אם הסיסמה אינה תקינה, מחזירים קוד 400
+            // יחד עם הודעת השגיאה, בלי לשנות את הסיסמה הקיימת.
+            if (error != "")
+            {
+                return BadRequest(error);
+            }
+
             bool updated =
                 await userDB.UpdatePasswordAsync(
                     id,

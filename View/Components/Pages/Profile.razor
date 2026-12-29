@@ -1,0 +1,460 @@
+﻿@page "/profile"
+@using Model
+@using View.Services
+@using Microsoft.AspNetCore.Components.Forms
+@using System.Net.Http.Json
+@using System.IO
+@inject HttpClient Http
+@inject UserSession Session
+@inject NavigationManager Navigation
+
+<PageTitle>עריכת פרופיל · StudyFlow</PageTitle>
+
+@* V13: רק משתמש מחובר רואה את דף הפרופיל. *@
+@if (Session.IsLoggedIn)
+{
+    <div class="container py-5">
+        <h1 class="h2 fw-bold mb-4">עריכת פרופיל</h1>
+
+        <div class="row g-4">
+
+            @* V13: אזור תמונת הפרופיל. *@
+            <div class="col-lg-6">
+                <div class="card shadow-sm border-0 rounded-4 h-100">
+                    <div class="card-body p-4">
+
+                        <h2 class="h4 fw-bold">תמונת פרופיל</h2>
+
+                        @* V13: מציגים תצוגה מקדימה, תמונה שמורה או אות ראשונה. *@
+                        <div class="text-center my-4">
+
+                            @if (DisplayImageUrl != string.Empty)
+                            {
+                                <img src="@DisplayImageUrl"
+                                     alt="תמונת פרופיל"
+                                     class="rounded-circle"
+                                     width="112"
+                                     height="112"
+                                     style="object-fit: cover;" />
+                            }
+                            else
+                            {
+                                <div class="rounded-circle bg-primary text-white fs-1
+                                    d-inline-flex align-items-center justify-content-center"
+                                     style="width:112px; height:112px;">
+
+                                    @GetFirstLetter()
+
+                                </div>
+                            }
+
+                            <p class="fw-bold mt-2 mb-0">
+                                @Session.Username
+                            </p>
+
+                        </div>
+
+                        @* V13: בחירת קובץ תמונה מהמחשב. *@
+                        <label for="profile-image" class="form-label">
+                            בחירת תמונה מסוג JPG או PNG
+                        </label>
+
+                        <InputFile @key="fileInputKey"
+                                   id="profile-image"
+                                   class="form-control"
+                                   accept=".jpg,.jpeg,.png"
+                                   OnChange="SelectImageAsync"
+                                   disabled="@isBusy" />
+
+                        @* V13: הצגת הודעה בהתאם לתוצאת בחירת התמונה. *@
+                        @if (imageMessage != null)
+                        {
+                            <p class="mt-3 mb-0" role="status">
+                                @imageMessage
+                            </p>
+                        }
+
+                        @* V13: הכפתורים מופיעים רק אחרי בחירת תמונה חדשה. *@
+                        @if (selectedImage != null)
+                        {
+                            <div class="d-flex gap-2 mt-3">
+
+                                <button type="button"
+                                        class="btn btn-primary"
+                                        disabled="@isBusy"
+                                        @onclick="SaveImageAsync">
+
+                                    שמירת התמונה
+
+                                </button>
+
+                                <button type="button"
+                                        class="btn btn-outline-secondary"
+                                        disabled="@isBusy"
+                                        @onclick="CancelImage">
+
+                                    ביטול
+
+                                </button>
+
+                            </div>
+                        }
+
+                    </div>
+                </div>
+            </div>
+
+
+            @* V13: אזור שינוי הסיסמה. *@
+            <div class="col-lg-6">
+                <div class="card shadow-sm border-0 rounded-4 h-100">
+                    <div class="card-body p-4">
+
+                        <h2 class="h4 fw-bold mb-4">שינוי סיסמה</h2>
+
+                        <fieldset disabled="@isBusy">
+
+                            @* V13: שימוש ברכיב Field שיצרנו בגרסאות הקודמות. *@
+                            <Field Id="new-password"
+                                   Label="סיסמה חדשה"
+                                   Name="newPassword"
+                                   Type="password"
+                                   Dir="ltr"
+                                   @bind-Value="newPassword" />
+
+                            <Field Id="confirm-password"
+                                   Label="אימות סיסמה חדשה"
+                                   Name="confirmPassword"
+                                   Type="password"
+                                   Dir="ltr"
+                                   @bind-Value="confirmPassword" />
+
+                            @* V13: הודעה ירוקה בהצלחה ואדומה במקרה של שגיאה. *@
+                            @if (passwordMessage != null)
+                            {
+                                <div class="alert @(passwordSaved ? "alert-success" : "alert-danger")"
+                                     role="alert">
+
+                                    @passwordMessage
+
+                                </div>
+                            }
+
+                            <button type="button"
+                                    class="btn btn-primary w-100 mt-2"
+                                    @onclick="ChangePasswordAsync">
+
+                                שינוי סיסמה
+
+                            </button>
+
+                        </fieldset>
+
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+}
+
+
+@code {
+    // V13: אותה מגבלת גודל כמו בשרת, אחרי הקטנת התמונה.
+    private const int MaxImageBytes = 1024 * 1024;
+
+    // V13: מונע ביצוע מספר פעולות במקביל.
+    private bool isBusy;
+
+
+    // V13: התמונה החדשה שהמשתמש בחר ועדיין לא שמר.
+    private byte[]? selectedImage;
+
+    // V13: כתובת התמונה לצורך הצגת התצוגה המקדימה.
+    private string selectedImageUrl = string.Empty;
+
+    // V13: הודעה הקשורה לבחירת התמונה ולשמירתה.
+    private string? imageMessage;
+
+    // V13: מאפשר לאפס את שדה בחירת הקובץ.
+    private int fileInputKey;
+
+
+    // V13: הסיסמה החדשה ואימות הסיסמה.
+    private string? newPassword;
+    private string? confirmPassword;
+
+    // V13: הודעה על הצלחה או כישלון בשינוי הסיסמה.
+    private string? passwordMessage;
+    private bool passwordSaved;
+
+
+    // V13: אם נבחרה תמונה חדשה, מציגים אותה בתצוגה מקדימה.
+    // אחרת מציגים את התמונה שכבר שמורה בשירות.
+    private string DisplayImageUrl =>
+        selectedImage != null
+            ? selectedImageUrl
+            : Session.ProfileImageUrl;
+
+
+    // V13: בדיקת התחברות בעת פתיחת הדף.
+    protected override void OnInitialized()
+    {
+        // משתמש שאינו מחובר מועבר לדף הכניסה.
+        if (!Session.IsLoggedIn)
+        {
+            Navigation.NavigateTo("/login");
+        }
+    }
+
+
+    // V13: מחזיר את האות הראשונה של שם המשתמש באות גדולה.
+    // הפעולה משמשת כאשר למשתמש אין תמונת פרופיל.
+    private string GetFirstLetter()
+    {
+        if (string.IsNullOrEmpty(Session.Username))
+        {
+            return "?";
+        }
+
+        return Session.Username.Substring(0, 1).ToUpper();
+    }
+
+
+    // V13: פעולה שמופעלת כאשר המשתמש בוחר תמונה מהמחשב.
+    // בשלב הזה התמונה עדיין אינה נשמרת בבסיס הנתונים.
+    private async Task SelectImageAsync(InputFileChangeEventArgs e)
+    {
+        if (isBusy || !Session.IsLoggedIn)
+        {
+            return;
+        }
+
+        isBusy = true;
+        imageMessage = null;
+
+        try
+        {
+            // V13: בודקים שהקובץ שנבחר הוא מסוג JPG או PNG.
+            if (e.File.ContentType != "image/jpeg" &&
+                e.File.ContentType != "image/png")
+            {
+                CancelImage();
+
+                imageMessage = "יש לבחור תמונה מסוג JPG או PNG.";
+
+                return;
+            }
+
+
+            // V13: מבקשים מהדפדפן להקטין את התמונה
+            // לגודל מרבי של 300 על 300 ולהמיר אותה ל-JPEG.
+            IBrowserFile file =
+                await e.File.RequestImageFileAsync(
+                    "image/jpeg", 300, 300);
+
+
+            // V13: בודקים שהתמונה אינה ריקה
+            // ושגודלה לאחר ההקטנה אינו עולה על מגה-בייט אחד.
+            if (file.Size == 0 ||
+                file.Size > MaxImageBytes ||
+                file.ContentType != "image/jpeg")
+            {
+                CancelImage();
+
+                imageMessage = "לא ניתן לעבד את התמונה. נסו לבחור תמונה אחרת.";
+
+                return;
+            }
+
+
+            // V13: פותחים את התמונה לקריאה.
+            using Stream stream =
+                file.OpenReadStream(MaxImageBytes);
+
+            // V13: יוצרים מקום בזיכרון לשמירת התמונה.
+            using MemoryStream memory = new MemoryStream();
+
+            // V13: מעתיקים את תוכן התמונה לזיכרון.
+            await stream.CopyToAsync(memory);
+
+            // V13: ממירים את התמונה למערך של בתים.
+            selectedImage = memory.ToArray();
+
+
+            // V13: ממירים את מערך הבתים למחרוזת Base64
+            // כדי להציג את התמונה לפני השמירה.
+            selectedImageUrl =
+                "data:image/jpeg;base64," +
+                Convert.ToBase64String(selectedImage);
+
+
+            imageMessage =
+                "התמונה עדיין לא נשמרה. אפשר לשמור, לבטל או לבחור תמונה אחרת.";
+        }
+        catch (Exception)
+        {
+            // V13: טיפול במקרה שבו לא ניתן לקרוא את הקובץ.
+            CancelImage();
+
+            imageMessage =
+                "לא ניתן לקרוא את התמונה. נסו קובץ JPG או PNG אחר.";
+        }
+        finally
+        {
+            isBusy = false;
+        }
+    }
+
+
+    // V13: ביטול בחירת התמונה החדשה.
+    // התמונה שכבר שמורה בבסיס הנתונים נשארת ללא שינוי.
+    private void CancelImage()
+    {
+        selectedImage = null;
+        selectedImageUrl = string.Empty;
+        imageMessage = null;
+
+        // V13: מאפסים את שדה הקובץ כדי שאפשר יהיה
+        // לבחור שוב באותו קובץ.
+        fileInputKey++;
+    }
+
+
+    // V13: שמירת התמונה בבסיס הנתונים.
+    // הפעולה מופעלת רק לאחר לחיצה על כפתור שמירת התמונה.
+    private async Task SaveImageAsync()
+    {
+        // V13: מוודאים שנבחרה תמונה ושהמשתמש מחובר.
+        if (isBusy || selectedImage == null || !Session.IsLoggedIn)
+        {
+            return;
+        }
+
+        isBusy = true;
+        imageMessage = "שומרים את התמונה...";
+
+        try
+        {
+            // V13: שולחים את התמונה ל-API באמצעות בקשת PUT.
+            // מזהה המשתמש נלקח מהשירות של המשתמש המחובר.
+            using HttpResponseMessage response =
+                await Http.PutAsJsonAsync(
+                    $"api/users/{Session.UserId}/image",
+                    selectedImage);
+
+
+            // V13: אם השמירה נכשלה, מציגים הודעת שגיאה.
+            if (!response.IsSuccessStatusCode)
+            {
+                imageMessage = "התמונה לא נשמרה. נסו שוב.";
+
+                return;
+            }
+
+
+            // V13: מעדכנים את תמונת המשתמש בשירות
+            // כדי שהתמונה בסרגל העליון תתעדכן מיד.
+            Session.SetProfileImage(selectedImage);
+
+
+            // V13: מנקים את התצוגה המקדימה לאחר השמירה.
+            CancelImage();
+
+            imageMessage = "התמונה נשמרה בהצלחה.";
+        }
+        catch (HttpRequestException)
+        {
+            imageMessage = "אין חיבור לשרת. נסו שוב.";
+        }
+        catch (OperationCanceledException)
+        {
+            imageMessage = "לא התקבל אישור מהשרת. נסו שוב.";
+        }
+        finally
+        {
+            isBusy = false;
+        }
+    }
+
+
+    // V13: שינוי הסיסמה של המשתמש המחובר.
+    private async Task ChangePasswordAsync()
+    {
+        if (isBusy || !Session.IsLoggedIn)
+        {
+            return;
+        }
+
+        passwordSaved = false;
+
+
+        // V13: בדיקת תקינות הסיסמה באמצעות המחלקה
+        // UserValidator שיצרנו בגרסה 11.
+        string error =
+            UserValidator.ValidatePassword(newPassword ?? string.Empty);
+
+
+        // V13: אם הסיסמה אינה תקינה, מציגים את הודעת השגיאה.
+        if (!string.IsNullOrEmpty(error))
+        {
+            passwordMessage = error;
+
+            return;
+        }
+
+
+        // V13: בודקים ששתי הסיסמאות שהמשתמש הקליד זהות.
+        if (newPassword != confirmPassword)
+        {
+            passwordMessage = "הסיסמאות אינן תואמות.";
+
+            return;
+        }
+
+
+        isBusy = true;
+        passwordMessage = null;
+
+        try
+        {
+            // V13: שולחים לשרת את הסיסמה החדשה בלבד.
+            // אין צורך לשלוח את שדה אימות הסיסמה.
+            using HttpResponseMessage response =
+                await Http.PutAsJsonAsync(
+                    $"api/users/{Session.UserId}/password",
+                    new { Password = newPassword });
+
+
+            // V13: בדיקה אם שינוי הסיסמה הצליח.
+            if (!response.IsSuccessStatusCode)
+            {
+                passwordMessage = "שינוי הסיסמה נכשל. נסו שוב.";
+
+                return;
+            }
+
+
+            // V13: מנקים את שדות הסיסמה לאחר עדכון מוצלח.
+            newPassword = string.Empty;
+            confirmPassword = string.Empty;
+
+            passwordSaved = true;
+
+            passwordMessage = "הסיסמה שונתה בהצלחה.";
+        }
+        catch (HttpRequestException)
+        {
+            passwordMessage = "אין חיבור לשרת. נסו שוב.";
+        }
+        catch (OperationCanceledException)
+        {
+            passwordMessage =
+                "לא התקבל אישור מהשרת לשינוי הסיסמה.";
+        }
+        finally
+        {
+            isBusy = false;
+        }
+    }
+}
